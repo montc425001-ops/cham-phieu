@@ -48,12 +48,65 @@ label input,label select,label textarea{margin-top:4px}
   <h1>Chấm phiếu trắc nghiệm</h1>
   <p>Phiếu 3 phần (40 câu nhiều lựa chọn · 8 câu đúng sai · 6 câu trả lời ngắn), số báo danh 8 chữ số, mã đề 4 chữ số. Dữ liệu chỉ lưu trên máy này, không gửi đi đâu.</p>
 </header>
-<nav role="tablist">
+<div class="exbar" id="exbar" hidden><button id="bback">‹ Danh sách chấm</button><div class="exbt"><b id="exname"></b><span class="tag" id="exgrp"></span></div></div>
+<nav role="tablist" id="tabs" hidden>
   <button role="tab" id="t-cham" aria-selected="true">Chấm bài</button>
   <button role="tab" id="t-dapan">Đáp án</button>
   <button role="tab" id="t-kq">Kết quả <span id="nres"></span></button>
 </nav>
 <main>
+
+<style>
+.dshead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:8px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0 2px}
+.chips button{flex:none;min-height:40px;border-color:var(--line);background:var(--panel);border-radius:99px;font-weight:600}
+.chips button span{color:var(--soft);font-weight:400}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button[aria-pressed=true] span{color:var(--bg)}
+.ghead{font-size:20px;margin:22px 0 4px}
+.ex{background:var(--panel);border:1.5px solid var(--line);border-radius:16px;margin-top:10px;overflow:hidden}
+.exopen{display:flex;width:100%;border:0;border-radius:0;text-align:left;padding:14px 16px;gap:12px;align-items:center;justify-content:space-between;min-height:72px}
+.exopen:hover{background:light-dark(#eef8fb,#0f3a4c)}
+.exm b{display:block;font-size:18px;font-family:"Space Grotesk",Inter,sans-serif}
+.exm .note{display:block;font-weight:400}
+.exs{font-family:"Space Grotesk",sans-serif;font-size:30px;line-height:1;text-align:center;flex:none}
+.exs small{display:block;font:600 12px Inter,sans-serif;color:var(--soft)}
+.exact{padding:0 16px 14px;gap:8px}
+.exact button{min-height:40px;font-size:15px;border-color:var(--line)}
+.exbar{max-width:1100px;margin:auto;padding:12px 16px 0;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.exbar[hidden]{display:none}
+.exbar button{min-height:40px;border-color:var(--line);background:var(--panel)}
+.exbt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:18px}
+.exbt b{font-family:"Space Grotesk",Inter,sans-serif}
+nav[hidden]{display:none}
+</style>
+<section id="s-ds">
+  <div class="dshead"><h2 style="font-size:28px">Danh sách chấm</h2><button class="main" id="bnew">+ Tạo bài chấm</button></div>
+  <form class="card" id="newform" hidden>
+    <h3>Bài chấm mới</h3>
+    <div class="grid" style="margin-top:12px">
+      <label>Tên bài chấm<input id="nfname" placeholder="Kiểm tra cuối kì I – Toán" required></label>
+      <label>Lớp hoặc khối<input id="nfgroup" list="grps" placeholder="12A1 hoặc Khối 12"></label>
+      <label>Lấy đáp án từ bài chấm có sẵn<select id="nffrom"></select></label>
+      <label>Cấu trúc đề
+        <select id="nfpreset">
+          <option value="toan">Toán: 12 · 4 · 6 câu</option>
+          <option value="khtn">Lí, Hóa, Sinh: 18 · 4 · 6 câu</option>
+          <option value="khac">Sử, Địa, GDKT-PL…: 24 · 4 câu</option>
+          <option value="anh">Tiếng Anh: 40 câu</option>
+        </select>
+      </label>
+    </div>
+    <p class="note">Chọn «Lấy đáp án từ…» khi nhiều lớp làm chung đề: bài mới sẽ có sẵn đáp án và thang điểm, chỉ cần chấm.</p>
+    <div class="row"><button class="main" type="submit">Tạo và mở</button><button type="button" id="nfcancel">Hủy</button></div>
+  </form>
+  <datalist id="grps"></datalist>
+  <div class="chips" id="chips"></div>
+  <div id="exlist"></div>
+  <div class="row" style="margin-top:18px"><button id="bbak2">Sao lưu tất cả</button><button id="bres2">Khôi phục từ file</button><span class="note" id="dsmsg" role="status"></span></div>
+  <input type="file" id="fres" accept=".json,application/json" hidden>
+  <div class="card" id="dsempty"><b>Chưa có bài chấm nào.</b><p class="note" style="margin:6px 0 0">Bấm «+ Tạo bài chấm» để tạo bài chấm cho một lớp (ví dụ 12A1) hoặc cả khối (ví dụ Khối 12). Mỗi bài chấm có đáp án, danh sách học sinh và bảng điểm riêng.</p></div>
+</section>
 
 <style>
 .drop{border:2.5px dashed var(--ink);border-radius:20px;padding:28px 16px;text-align:center;background:var(--panel);margin-top:6px}
@@ -97,6 +150,13 @@ details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px}
 </style>
 <section id="s-dapan" hidden>
+  <div class="card">
+    <h3>Thông tin bài chấm</h3>
+    <div class="grid" style="margin-top:12px">
+      <label>Tên bài chấm<input id="ename" placeholder="Kiểm tra cuối kì I"></label>
+      <label>Lớp / khối<input id="egroup" list="grps" placeholder="12A1 hoặc Khối 12"></label>
+    </div>
+  </div>
   <div class="card">
     <h3>Cấu trúc đề và thang điểm</h3>
     <label style="margin-top:12px">Mẫu nhanh
@@ -165,15 +225,11 @@ td .tag{white-space:normal;display:inline-block}
   <div class="card" id="histcard" hidden><h3>Phổ điểm</h3><div class="hist" id="hist"></div><div class="hlab"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div></div>
   <div class="card">
     <div class="row">
-      <label style="flex:1 1 220px">Tên bài / lớp (dùng đặt tên file)<input id="title" placeholder="Kiểm tra cuối kì I – Toán 12A1"></label>
-    </div>
-    <div class="row" style="margin-top:12px">
       <button class="main" id="bxlsx">Tải file Excel</button>
       <button id="bcopy">Sao chép bảng</button>
       <button id="bclear">Xóa tất cả kết quả</button>
       <button id="bbak">Sao lưu dữ liệu</button>
       <button id="bres">Khôi phục</button>
-      <input type="file" id="fres" accept=".json,application/json" hidden>
     </div>
     <p class="note" id="kqmsg" role="status"></p>
   </div>
@@ -614,19 +670,40 @@ const fmt = v => (Math.round(v * 100) / 100).toString().replace('.', ',');
 const num = s => { const v = parseFloat(String(s).replace(',', '.')); return isFinite(v) ? v : 0; };
 
 // ---------- Trạng thái ----------
-const S = { cfg: { n1: 12, n2: 4, n3: 6, s1: 0.25, s2: [0.1, 0.25, 0.5, 1], s3: 0.5 }, keys: [], roster: '', title: '', results: [], tab: 'cham' };
+const PRESETS = { toan: [12, 4, 6, 0.25, 0.5], khtn: [18, 4, 6, 0.25, 0.25], khac: [24, 4, 0, 0.25, 0], anh: [40, 0, 0, 0.25, 0] };
+const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function newExam(name, group, preset) {
+  const p = PRESETS[preset] || PRESETS.toan;
+  return { id: newId('e'), name: name || 'Bài chấm', group: group || '', created: Date.now(), cfg: { n1: p[0], n2: p[1], n3: p[2], s1: p[3], s2: [0.1, 0.25, 0.5, 1], s3: p[4] }, keys: [], roster: '' };
+}
+const S = { exams: [], cur: null, all: [], tab: 'cham', filter: '' };
+const BLANK = newExam('', '');
+const E = () => S.exams.find(e => e.id === S.cur) || null;
+for (const k of ['cfg', 'keys', 'roster']) Object.defineProperty(S, k, { get: () => (E() || BLANK)[k], set: v => { if (E()) E()[k] = v; } });
+Object.defineProperty(S, 'title', { get: () => E() ? E().name : '', set: v => { if (E()) E().name = v; } });
+Object.defineProperty(S, 'results', { get: () => S.all.filter(r => r.ex === S.cur) });
 const IMG = new Map(); // id -> {g, cx, cy} (chỉ trong phiên)
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-const settingsObj = () => ({ cfg: S.cfg, keys: S.keys, roster: S.roster, title: S.title });
+const settingsObj = () => ({ v: 2, exams: S.exams });
 function applySettings(o) {
   if (!o) return;
-  if (o.cfg) S.cfg = Object.assign(S.cfg, o.cfg);
-  if (Array.isArray(o.keys)) S.keys = o.keys;
-  if (typeof o.roster === 'string') S.roster = o.roster;
-  if (typeof o.title === 'string') S.title = o.title;
+  if (Array.isArray(o.exams)) {
+    for (const e of o.exams) { const i = S.exams.findIndex(x => x.id === e.id); if (i >= 0) S.exams[i] = e; else S.exams.push(e); }
+  } else if (o.cfg || o.keys) { // dữ liệu bản cũ: chuyển thành một bài chấm
+    if (!S.exams.some(x => x.id === 'e-old')) {
+      const e = newExam(o.title || 'Bài chấm đầu tiên', ''); e.id = 'e-old';
+      e.cfg = Object.assign(e.cfg, o.cfg || {}); e.keys = o.keys || []; e.roster = o.roster || '';
+      S.exams.push(e);
+    }
+  }
+}
+function normalize() {
+  for (const r of S.all) if (!r.ex) r.ex = 'e-old';
+  if (S.all.some(r => r.ex === 'e-old') && !S.exams.some(e => e.id === 'e-old')) { const e = newExam('Bài chấm đầu tiên', ''); e.id = 'e-old'; S.exams.push(e); }
 }
 applySettings(LS.get('omr.settings'));
-S.results = LS.get('omr.results') || [];
+S.all = LS.get('omr.results') || [];
+normalize();
 
 let db = null, base = '', dbReady = false, stT = 0;
 function saveSettings() {
@@ -634,14 +711,14 @@ function saveSettings() {
   clearTimeout(stT);
   if (dbReady) stT = setTimeout(() => db.doc(base + '/settings').set(JSON.parse(JSON.stringify(settingsObj()))).catch(() => { }), 800);
 }
-const plain = r => ({ id: r.id, t: r.t, file: r.file, sc: r.sc, T: r.T, ov: r.ov, sbdE: r.sbdE, madeE: r.madeE });
+const plain = r => ({ id: r.id, ex: r.ex, t: r.t, file: r.file, sc: r.sc, T: r.T, ov: r.ov, sbdE: r.sbdE, madeE: r.madeE });
 function saveResult(r) {
-  LS.set('omr.results', S.results.map(plain));
+  LS.set('omr.results', S.all.map(plain));
   if (dbReady && r) db.doc(base + '/lists/results/' + r.id).set(plain(r)).catch(() => { });
 }
 function dropResult(id) {
-  S.results = S.results.filter(r => r.id !== id); IMG.delete(id);
-  LS.set('omr.results', S.results.map(plain));
+  S.all = S.all.filter(r => r.id !== id); IMG.delete(id);
+  LS.set('omr.results', S.all.map(plain));
   if (dbReady) db.doc(base + '/lists/results/' + id).delete().catch(() => { });
 }
 async function connectDb() {
@@ -657,12 +734,12 @@ async function connectDb() {
     const remote = new Map(rs.docs.map(x => [x.data().id, JSON.parse(JSON.stringify(x.data()))]));
     dbReady = true;
     if (!s.exists && !(s.metadata && s.metadata.fromCache)) saveSettings();
-    for (const r of S.results) if (!remote.has(r.id) && !(rs.metadata && rs.metadata.fromCache)) db.doc(base + '/lists/results/' + r.id).set(plain(r)).catch(() => { });
-    const local = new Map(S.results.map(r => [r.id, r]));
+    for (const r of S.all) if (!remote.has(r.id) && !(rs.metadata && rs.metadata.fromCache)) db.doc(base + '/lists/results/' + r.id).set(plain(r)).catch(() => { });
+    const local = new Map(S.all.map(r => [r.id, r]));
     for (const [k, v] of remote) local.set(k, Object.assign(local.get(k) || {}, v));
-    S.results = [...local.values()].sort((a, b) => a.t - b.t);
-    LS.set('omr.settings', settingsObj()); LS.set('omr.results', S.results.map(plain));
-    fillForm(); renderKeys(); renderAll();
+    S.all = [...local.values()].sort((a, b) => a.t - b.t); normalize();
+    LS.set('omr.settings', settingsObj()); LS.set('omr.results', S.all.map(plain));
+    route();
   } catch (e) { console.warn('db', e); }
 }
 
@@ -741,27 +818,28 @@ async function fileToGray(file) {
 const Q = []; let busy = false, qDone = 0, qTotal = 0;
 const qlog = [];
 function enqueue(files) {
-  for (const f of files) { Q.push(f); qTotal++; }
+  if (!S.cur) return;
+  for (const f of files) { Q.push({ f, ex: S.cur }); qTotal++; }
   if (!busy) pump();
   renderQueue();
 }
 async function pump() {
   busy = true;
   while (Q.length) {
-    const f = Q.shift(), item = { name: f.name || 'Ảnh chụp', st: 'run' };
+    const { f, ex } = Q.shift(), item = { name: f.name || 'Ảnh chụp', st: 'run' };
     qlog.unshift(item); renderQueue();
     try {
       const out = await runEngine(await fileToGray(f));
       if (!out.ok) { item.st = 'bad'; item.msg = 'Không nhận ra phiếu. Chụp lại thẳng hơn, đủ sáng, thấy đủ các ô vuông đen ở 4 góc.'; }
       else {
         const sc = Array.from(new Float32Array(out.score), v => Math.round(v * 100));
-        const r = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), file: item.name, sc, T: Math.round(out.T * 100) / 100, ov: {}, sbdE: '', madeE: '' };
+        const r = { id: newId('r'), ex, t: Date.now(), file: item.name, sc, T: Math.round(out.T * 100) / 100, ov: {}, sbdE: '', madeE: '' };
         IMG.set(r.id, { g: new Uint8Array(out.g), cx: new Float32Array(out.cx), cy: new Float32Array(out.cy) });
-        S.results.push(r); saveResult(r);
-        const c = compute(r, rosterMap());
+        S.all.push(r); saveResult(r);
+        const c = r.ex === S.cur ? compute(r, rosterMap()) : { notes: [], sbd: '', made: '' };
         item.st = c.notes.length ? 'warn' : 'ok'; item.id = r.id;
         item.msg = 'SBD ' + c.sbd + ' · mã đề ' + c.made + (c.g ? ' · ' + fmt(c.g.total) + ' điểm' : '');
-        showLast(r);
+        if (r.ex === S.cur) showLast(r);
       }
     } catch (e) { item.st = 'bad'; item.msg = String(e.message || e); }
     qDone++; renderQueue(); renderAll();
@@ -824,7 +902,7 @@ function tableAoa() {
   });
   return [head, ...rows];
 }
-const fname = () => (S.title.trim() || 'Bang diem').replace(/[\\/:*?"<>|#&']/g, ' ').replace(/\s+/g, ' ').trim();
+const fname = () => ((E() ? E().name + (E().group ? ' - ' + E().group : '') : '').trim() || 'Bang diem').replace(/[\\/:*?"<>|#&']/g, ' ').replace(/\s+/g, ' ').trim();
 function loadXLSX() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'xlsx.full.min.js'; s.onload = () => res(window.XLSX); s.onerror = rej; document.head.appendChild(s); });
@@ -851,20 +929,22 @@ async function exportXlsx() {
   }
 }
 function backup() {
-  const d = { app: 'cham-phieu', v: 1, settings: settingsObj(), results: S.results.map(plain) };
+  const d = { app: 'cham-phieu', v: 2, settings: settingsObj(), results: S.all.map(plain) };
   saveBlob('Sao luu cham phieu ' + new Date().toLocaleDateString('vi-VN').replace(/\//g, '-') + '.json', new Blob([JSON.stringify(d)], { type: 'application/json' }));
-  $('kqmsg').textContent = 'Đã tạo file sao lưu. Giữ file này để khôi phục trên máy khác.';
+  const m = $('kqmsg') ; if (m) m.textContent = 'Đã tạo file sao lưu (tất cả bài chấm). Giữ file này để khôi phục trên máy khác.';
+  const m2 = $('dsmsg'); if (m2) m2.textContent = 'Đã tạo file sao lưu tất cả bài chấm.';
 }
 async function restore(file) {
+  const say = t => { for (const id of ['kqmsg', 'dsmsg']) { const m = $(id); if (m) m.textContent = t; } };
   try {
     const d = JSON.parse(await file.text());
     if (d.app !== 'cham-phieu') throw 0;
     applySettings(d.settings);
-    const have = new Set(S.results.map(r => r.id));
-    for (const r of d.results || []) if (!have.has(r.id)) S.results.push(r);
-    saveSettings(); saveResult(null); fillForm(); renderKeys(); renderAll();
-    $('kqmsg').textContent = 'Đã khôi phục ' + (d.results || []).length + ' phiếu và đáp án.';
-  } catch (e) { $('kqmsg').textContent = 'File không đúng định dạng sao lưu của app.'; }
+    const have = new Set(S.all.map(r => r.id));
+    for (const r of d.results || []) if (!have.has(r.id)) S.all.push(r);
+    normalize(); saveSettings(); saveResult(null); route();
+    say('Đã khôi phục ' + S.exams.length + ' bài chấm, ' + (d.results || []).length + ' phiếu.');
+  } catch (e) { say('File không đúng định dạng sao lưu của app.'); }
 }
 async function copyTable() {
   const tsv = tableAoa().map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
@@ -968,9 +1048,10 @@ function fillForm() {
   const c = S.cfg;
   $('n1').value = c.n1; $('n2').value = c.n2; $('n3').value = c.n3;
   $('s1').value = fmt(c.s1); $('s3').value = fmt(c.s3); $('s2').value = c.s2.map(fmt).join('; ');
-  $('roster').value = S.roster; $('title').value = S.title;
+  $('roster').value = S.roster; $('ename').value = E() ? E().name : ''; $('egroup').value = E() ? E().group : '';
 }
 function readCfg() {
+  if (!E()) return;
   const c = S.cfg;
   c.n1 = Math.max(0, Math.min(40, parseInt($('n1').value) || 0));
   c.n2 = Math.max(0, Math.min(8, parseInt($('n2').value) || 0));
@@ -981,13 +1062,13 @@ function readCfg() {
   saveSettings(); renderKeyCounts(); renderAll();
 }
 ['n1', 'n2', 'n3', 's1', 's3', 's2'].forEach(i => $(i).addEventListener('input', readCfg));
-const PRESETS = { toan: [12, 4, 6, 0.25, 0.5], khtn: [18, 4, 6, 0.25, 0.25], khac: [24, 4, 0, 0.25, 0], anh: [40, 0, 0, 0.25, 0] };
 $('preset').addEventListener('change', e => {
-  const p = PRESETS[e.target.value]; if (!p) return;
+  const p = PRESETS[e.target.value]; if (!p || !E()) return;
   Object.assign(S.cfg, { n1: p[0], n2: p[1], n3: p[2], s1: p[3], s3: p[4], s2: [0.1, 0.25, 0.5, 1] });
   fillForm(); saveSettings(); renderKeyCounts(); renderAll(); e.target.value = '';
 });
 function renderKeys() {
+  if (!E()) return;
   if (!S.keys.length) S.keys.push({ made: '', p1: '', p2: '', p3: '' });
   $('keys').innerHTML = S.keys.map((k, i) => '<div class="key" data-i="' + i + '"><div class="grid">' +
     '<label>Mã đề<input data-f="made" inputmode="numeric" value="' + esc(k.made) + '" placeholder="101"></label>' +
@@ -1028,7 +1109,8 @@ $('bulkgo').addEventListener('click', () => {
   if (n) { $('bulk').value = ''; saveSettings(); renderKeys(); renderAll(); }
 });
 $('roster').addEventListener('input', e => { S.roster = e.target.value; saveSettings(); renderAll(); });
-$('title').addEventListener('input', e => { S.title = e.target.value; saveSettings(); });
+$('ename').addEventListener('input', e => { if (E()) { E().name = e.target.value; saveSettings(); exbar(); } });
+$('egroup').addEventListener('input', e => { if (E()) { E().group = e.target.value.trim(); saveSettings(); exbar(); } });
 
 // ---------- Ảnh vào ----------
 $('bcam').addEventListener('click', () => $('fcam').click());
@@ -1041,24 +1123,95 @@ drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('
 document.addEventListener('click', e => { const t = e.target.closest('[data-open]'); if (t) openDetail(t.dataset.open); });
 $('bxlsx').addEventListener('click', exportXlsx);
 $('bcopy').addEventListener('click', copyTable);
-$('bbak').addEventListener('click', backup);
-$('bres').addEventListener('click', () => $('fres').click());
+for (const i of ['bbak', 'bbak2']) $(i).addEventListener('click', backup);
+for (const i of ['bres', 'bres2']) $(i).addEventListener('click', () => $('fres').click());
 $('fres').addEventListener('change', e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 
 // ---------- Thẻ ----------
 function setTab(t) {
   S.tab = t;
-  for (const x of ['cham', 'dapan', 'kq']) { $('t-' + x).setAttribute('aria-selected', x === t); $('s-' + x).hidden = x !== t; }
+  for (const x of ['cham', 'dapan', 'kq']) { $('t-' + x).setAttribute('aria-selected', x === t); $('s-' + x).hidden = !S.cur || x !== t; }
 }
+function route() {
+  const inEx = !!E(); if (!inEx) S.cur = null;
+  $('s-ds').hidden = inEx; $('tabs').hidden = !inEx; $('exbar').hidden = !inEx;
+  if (inEx) { fillForm(); renderKeys(); renderAll(); exbar(); setTab(S.tab); } else { setTab(S.tab); renderList(); }
+  scrollTo(0, 0);
+}
+function openExam(id, tab) {
+  S.cur = id; $('lastcard').hidden = true;
+  const e = E(); S.tab = tab || (e && e.keys.some(k => k.p1 || k.p2 || k.p3) ? 'cham' : 'dapan');
+  route();
+}
+function exbar() { const e = E(); if (!e) return; $('exname').textContent = e.name || 'Bài chấm'; $('exgrp').textContent = e.group || 'Chưa ghi lớp'; }
+$('bback').addEventListener('click', () => { S.cur = null; route(); });
+
+// ---------- Danh sách chấm ----------
+function groups() { return [...new Set(S.exams.map(e => e.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })); }
+function examStats(e) {
+  const prev = S.cur; S.cur = e.id;
+  const ro = rosterMap(), list = S.results.map(r => compute(r, ro)), g = list.filter(c => c.g).map(c => c.g.total);
+  S.cur = prev;
+  return { n: list.length, avg: g.length ? g.reduce((a, b) => a + b, 0) / g.length : null, warn: list.filter(c => c.notes.length).length };
+}
+function renderList() {
+  const gs = groups();
+  $('grps').innerHTML = [...new Set([...gs, 'Khối 10', 'Khối 11', 'Khối 12'])].map(g => '<option value="' + esc(g) + '">').join('');
+  if (S.filter && !gs.includes(S.filter)) S.filter = '';
+  $('chips').innerHTML = gs.length ? ['', ...gs].map(g => '<button data-chip="' + esc(g) + '" aria-pressed="' + (S.filter === g) + '">' + esc(g || 'Tất cả') + ' <span>' + S.exams.filter(e => !g || e.group === g).length + '</span></button>').join('') : '';
+  const ex = S.exams.filter(e => !S.filter || e.group === S.filter)
+    .sort((a, b) => (!a.group - !b.group) || (a.group || '').localeCompare(b.group || '', 'vi', { numeric: true }) || b.created - a.created);
+  $('dsempty').hidden = S.exams.length > 0;
+  let lastG = null;
+  $('exlist').innerHTML = ex.map(e => {
+    const st = examStats(e), g = e.group || 'Chưa ghi lớp';
+    const head = !S.filter && g !== lastG ? '<h3 class="ghead">' + esc(g) + '</h3>' : ''; lastG = g;
+    return head + '<div class="ex"><button class="exopen" data-ex-open="' + esc(e.id) + '"><span class="exm"><b>' + esc(e.name || 'Bài chấm') + '</b><span class="note">' + esc(g) + ' · ' + st.n + ' phiếu · ' + e.keys.filter(k => k.made).length + ' mã đề · tạo ' + new Date(e.created).toLocaleDateString('vi-VN') + (st.warn ? ' · ' + st.warn + ' phiếu cần xem' : '') + '</span></span><span class="exs">' + (st.avg == null ? '–' : esc(fmt(st.avg))) + '<small>ĐTB</small></span></button>' +
+      '<div class="row exact"><button data-ex-dup="' + esc(e.id) + '">Nhân bản sang lớp khác</button><button data-ex-del="' + esc(e.id) + '">Xóa</button></div></div>';
+  }).join('');
+}
+function showNew(from) {
+  const f = from ? S.exams.find(e => e.id === from) : null;
+  $('nfname').value = f ? f.name : ''; $('nfgroup').value = '';
+  $('nffrom').innerHTML = '<option value="">Không, nhập đáp án mới</option>' + S.exams.map(e => '<option value="' + esc(e.id) + '">' + esc((e.group ? e.group + ' – ' : '') + (e.name || 'Bài chấm')) + '</option>').join('');
+  $('nffrom').value = f ? f.id : ''; $('nfpreset').disabled = !!f;
+  $('newform').hidden = false; $('bnew').hidden = true; $('nfname').focus();
+}
+function hideNew() { $('newform').hidden = true; $('bnew').hidden = false; }
+$('bnew').addEventListener('click', () => showNew(null));
+$('nfcancel').addEventListener('click', hideNew);
+$('nffrom').addEventListener('change', e => { $('nfpreset').disabled = !!e.target.value; });
+$('newform').addEventListener('submit', e => {
+  e.preventDefault();
+  const ex = newExam($('nfname').value.trim() || 'Bài chấm', $('nfgroup').value.trim(), $('nfpreset').value);
+  const src = S.exams.find(x => x.id === $('nffrom').value);
+  if (src) { ex.cfg = JSON.parse(JSON.stringify(src.cfg)); ex.keys = JSON.parse(JSON.stringify(src.keys)); }
+  S.exams.push(ex); saveSettings(); hideNew(); openExam(ex.id);
+});
+$('chips').addEventListener('click', e => { const b = e.target.closest('[data-chip]'); if (b) { S.filter = b.dataset.chip; renderList(); } });
+$('exlist').addEventListener('click', e => {
+  const o = e.target.closest('[data-ex-open]'), d = e.target.closest('[data-ex-dup]'), x = e.target.closest('[data-ex-del]');
+  if (o) openExam(o.dataset.exOpen);
+  if (d) showNew(d.dataset.exDup);
+  if (x) {
+    const ex = S.exams.find(z => z.id === x.dataset.exDel); if (!ex) return;
+    const n = S.all.filter(r => r.ex === ex.id).length;
+    ask('Xóa bài chấm «' + (ex.name || 'Bài chấm') + (ex.group ? ' – ' + ex.group : '') + '»' + (n ? ' và ' + n + ' phiếu đã chấm' : '') + '?', () => {
+      S.all.filter(r => r.ex === ex.id).forEach(r => dropResult(r.id));
+      S.exams = S.exams.filter(z => z.id !== ex.id); saveSettings(); renderList();
+    });
+  }
+});
 for (const x of ['cham', 'dapan', 'kq']) $('t-' + x).addEventListener('click', () => setTab(x));
 
 function start(d) {
-  fillForm(); renderKeys(); renderAll();
-  setTab(d && d.tab ? d.tab : (S.keys.some(k => k.p1 || k.p2 || k.p3) ? 'cham' : 'dapan'));
+  S.cur = d && d.cur && S.exams.some(e => e.id === d.cur) ? d.cur : null;
+  S.tab = d && d.tab || 'cham';
+  route();
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ tab: S.tab }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ tab: S.tab, cur: S.cur }));
 if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
 }
 </script>
