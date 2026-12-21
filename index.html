@@ -128,6 +128,7 @@ nav[hidden]{display:none}
     <h2 style="font-size:26px">Chụp hoặc chọn ảnh phiếu</h2>
     <p class="note" style="margin:8px auto 0;max-width:46ch">Đặt phiếu trên nền tối, chụp thẳng, thấy đủ các ô vuông đen ở mép phiếu. Có thể chọn nhiều ảnh một lần.</p>
     <div class="row">
+      <button class="main" id="blive" hidden>Quét trực tiếp</button>
       <button class="main" id="bcam">Chụp phiếu</button>
       <button id="bpick">Chọn ảnh</button>
     </div>
@@ -253,7 +254,7 @@ dialog::backdrop{background:#06222ecc}
 .ans{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ans span{font-size:13px;padding:3px 8px;border-radius:8px;border:1.5px solid var(--line);font-variant-numeric:tabular-nums}
 .ans .y{border-color:var(--ok);color:var(--ok)}.ans .n{border-color:var(--hot);color:var(--hot)}
-.dlg h4{margin:16px 0 0;font-family:"Space Grotesk",sans-serif}
+.answ h4{margin:14px 0 0;font-family:"Space Grotesk",sans-serif}
 </style>
 <dialog id="dlg" class="dlg">
   <div class="dhead"><div><h3 id="dtitle"></h3><div class="note" id="dsub"></div></div><button id="dclose">Đóng</button></div>
@@ -273,6 +274,35 @@ dialog::backdrop{background:#06222ecc}
     <div id="dans"></div>
   </div>
 </dialog>
+
+<style>
+.live{position:fixed;inset:0;z-index:15;background:#000;color:#fff;display:flex;flex-direction:column}
+.live[hidden]{display:none}
+.live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lframe{position:absolute;left:50%;top:50%;height:min(78%,calc(92vw*1.414));aspect-ratio:595/842;transform:translate(-50%,-50%);border:3px dashed #ffffffb0;border-radius:10px;box-shadow:0 0 0 2000px #0006}
+.lframe.seen{border-color:#3fd68a;border-style:solid}
+.ltop{position:relative;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:12px;padding-top:max(12px,env(safe-area-inset-top))}
+.ltop button{background:#000a;color:#fff;border-color:#fff8;min-height:44px}
+.lstat{position:absolute;left:12px;right:12px;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;font-weight:600;font-size:17px;text-shadow:0 1px 3px #000}
+.lstat span{background:#000a;padding:8px 14px;border-radius:99px;display:inline-block}
+.lres{position:absolute;left:0;right:0;bottom:0;max-height:88%;overflow:auto;background:var(--bg);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px max(20px,env(safe-area-inset-bottom))}
+.lres[hidden]{display:none}
+.lres .row{position:sticky;bottom:0;background:var(--bg);padding-top:10px}
+.lres canvas{width:100%;border-radius:10px;margin-top:10px;border:1.5px solid var(--line);background:#fff}
+.lscore{display:flex;gap:16px;align-items:center}
+.lscore .big{font-size:56px}
+</style>
+<div class="live" id="live" hidden>
+  <video id="lv" playsinline muted autoplay></video>
+  <div class="lframe" id="lframe"></div>
+  <div class="ltop"><button id="lclose">Đóng</button><span id="lcount"></span><button id="ltorch" hidden>Bật đèn</button></div>
+  <div class="lstat"><span id="lstat">Đang mở máy ảnh…</span></div>
+  <div class="lres" id="lres" hidden>
+    <div id="lsum"></div>
+    <canvas id="lcv"></canvas>
+    <div class="row"><button class="main" id="lnext" style="flex:1">Quét phiếu tiếp</button><button id="ldetail">Sửa phiếu này</button></div>
+  </div>
+</div>
 
 <style>
 .confirm{position:fixed;inset:auto 0 0 0;z-index:20;background:var(--ink);color:var(--bg);padding:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
@@ -470,7 +500,7 @@ function OMRFactory(root) {
       }
       return fit;
     };
-    let best = null;
+    let best = null; const fits = [];
     for (const hy of hyps.slice(0, 120)) {
       const P = hy.pick, A = cand[P[0]], Rt = cand[P[5]];
       for (const li of [3, 2, 1]) { // cặp (L_i, R_i) cùng hàng
@@ -485,16 +515,26 @@ function OMRFactory(root) {
           const pts = [[0, A], [5, Rt], [li, Li], [li + 5, q]];
           for (let m = 1; m <= 4; m++) if (P[m] >= 0 && m !== li) pts.push([m, cand[P[m]]]);
           const fit = fitFrom(pts, hy.l1, [0.04, 0.025]);
+          if (fit && fit.cnt >= 6) fits.push(fit);
           if (fit && (!best || fit.cnt > best.cnt || (fit.cnt === best.cnt && fit.err < best.err))) best = fit;
         }
         if (best && best.cnt === 10) break;
       }
       if (best && best.cnt === 10) break;
     }
-    if (!best || best.cnt < 6) return null;
-    const p0 = best.pts.find(p => p[0] === 0), p5 = best.pts.find(p => p[0] === 5);
-    const l1 = p0 && p5 ? Math.hypot(p5[1].x - p0[1].x, p5[1].y - p0[1].y) : Lm * 0.5;
-    return fitFrom(best.pts, l1, [0.02]) || best;
+    if (!best || best.cnt < 6) return [];
+    // các phương án khác nhau, tốt nhất trước
+    fits.sort((x, y) => y.cnt - x.cnt || x.err - y.err);
+    const out = [], seen = new Set();
+    for (const f of [best, ...fits]) {
+      const k = f.pts.map(p => p[0] + ':' + Math.round(p[1].x) + ',' + Math.round(p[1].y)).sort().join('|');
+      if (seen.has(k)) continue; seen.add(k);
+      const p0 = f.pts.find(p => p[0] === 0), p5 = f.pts.find(p => p[0] === 5);
+      const l1 = p0 && p5 ? Math.hypot(p5[1].x - p0[1].x, p5[1].y - p0[1].y) : Lm * 0.5;
+      out.push(fitFrom(f.pts, l1, [0.02]) || f);
+      if (out.length >= 4) break;
+    }
+    return out;
   }
 
   // ---------- Xử lý một ảnh ----------
@@ -502,7 +542,7 @@ function OMRFactory(root) {
   function process(gray) {
     const { w, h, g } = gray;
     let f = 1, D = g, dw = w, dh = h;
-    while (Math.max(dw, dh) > 1300) { // thu nhỏ 2x để dò ô định vị
+    while (Math.max(dw, dh) > 2100) { // thu nhỏ 2x để dò ô định vị
       const nw = dw >> 1, nh = dh >> 1, nd = new Uint8Array(nw * nh);
       for (let y = 0; y < nh; y++) for (let x = 0; x < nw; x++) {
         const i = 2 * y * dw + 2 * x;
@@ -511,8 +551,9 @@ function OMRFactory(root) {
       D = nd; dw = nw; dh = nh; f *= 2;
     }
     const comps = findMarkers(D, dw, dh);
-    const mm = matchMarkers(comps, Math.max(dw, dh));
-    if (!mm) return { ok: false, err: 'Không tìm thấy đủ các ô vuông đen định vị ở mép phiếu.' };
+    const mms = matchMarkers(comps, Math.max(dw, dh));
+    if (!mms.length) return { ok: false, err: 'Không tìm thấy đủ các ô vuông đen định vị ở mép phiếu.' };
+    for (const mm of mms) {
     const P = {};
     for (const [m, q] of mm.pts) P[m] = [q.x * f + (f - 1) / 2, q.y * f + (f - 1) / 2];
     const all = Object.keys(P).map(Number);
@@ -540,7 +581,10 @@ function OMRFactory(root) {
       }
     }
     const rd = analyse(R);
+    if (!(rd.fit > 30)) continue;
     return { ok: true, rect: { w: OUT_W, h: OUT_H, g: R }, markers: all.length, ...rd };
+    }
+    return { ok: false, err: 'Ảnh không khớp mẫu phiếu (thiếu một phần phiếu, bị mờ hoặc không phải phiếu này).' };
   }
 
   // ---------- Đọc độ đậm các ô trên ảnh đã nắn ----------
@@ -551,7 +595,7 @@ function OMRFactory(root) {
   }
   function analyse(R) {
     const r = R_PT * S;
-    const ring = circlePts(r, 32), inner = circlePts(r * 0.45, 16);
+    const ring = circlePts(r, 32), inner = circlePts(r * 0.45, 16), outr = circlePts(r * 1.5, 32);
     const at = (x, y) => (x < 0 || y < 0 || x >= OUT_W || y >= OUT_H) ? 255 : R[y * OUT_W + x];
     const blocks = {};
     B.forEach((b, i) => (blocks[b.blk] = blocks[b.blk] || []).push(i));
@@ -562,12 +606,13 @@ function OMRFactory(root) {
         let s = 0;
         for (const i of ids) {
           const x = Math.round(B[i].x * S) + dx, y = Math.round(B[i].y * S) + dy;
-          let a = 0, c = 0;
+          let a = 0, c = 0, o = 0;
           for (const p of ring) a += 255 - at(x + p[0], y + p[1]);
           for (const p of inner) c += 255 - at(x + p[0], y + p[1]);
-          s += a / ring.length - c / inner.length;
+          for (const p of outr) o += 255 - at(x + p[0], y + p[1]);
+          s += a / ring.length - 0.5 * (c / inner.length + o / outr.length);
         }
-        s -= 0.02 * (dx * dx + dy * dy) * ids.length;
+        s -= 0.15 * (dx * dx + dy * dy) * ids.length;
         if (s > bs) { bs = s; bdx = dx; bdy = dy; }
       }
       for (const i of ids) { cx[i] = B[i].x * S + bdx; cy[i] = B[i].y * S + bdy; }
@@ -587,7 +632,18 @@ function OMRFactory(root) {
       const bg = Math.max(60, tmp[Math.floor(tmp.length * 0.6)]);
       score[i] = Math.max(0, Math.min(1, (bg - s / n) / bg));
     }
-    return { score, cx, cy, T: threshold(score) };
+    // độ khớp: viền ô tròn phải tối hơn nền giấy ngay bên ngoài
+    const outer = circlePts(r * 1.6, 24), con = [];
+    for (let i = 0; i < B.length; i++) {
+      const X = Math.round(cx[i]), Y = Math.round(cy[i]);
+      let a = 0, o = 0;
+      for (const p of ring) a += 255 - at(X + p[0], Y + p[1]);
+      for (const p of outer) o += 255 - at(X + p[0], Y + p[1]);
+      con.push(a / ring.length - o / outer.length);
+    }
+    con.sort((x, y) => x - y);
+    const fit = con[Math.floor(con.length / 2)];
+    return { score, cx, cy, T: threshold(score), fit };
   }
   function threshold(sc) {
     const h = new Array(101).fill(0); let mx = 0;
@@ -858,7 +914,8 @@ function showLast(r) {
   el.innerHTML = '<div class="last"><div class="big">' + (c.g ? esc(fmt(c.g.total)) : '–') + '</div><div><b>SBD ' + esc(c.sbd) + '</b>' + (c.name ? ' · ' + esc(c.name) : '') + ' · mã đề ' + esc(c.made) +
     '<div class="note">' + (c.g ? 'P.I ' + fmt(c.g.p1) + ' · P.II ' + fmt(c.g.p2) + ' · P.III ' + fmt(c.g.p3) : '') + '</div>' +
     (c.notes.length ? '<div class="note" style="color:var(--warn);font-weight:600">' + esc(c.notes.join(' · ')) + '</div>' : '') + '</div></div>' +
-    '<div class="row" style="margin-top:12px"><button data-open="' + esc(r.id) + '">Xem phiếu, sửa nếu sai</button></div>';
+    '<div class="row" style="margin-top:12px"><button data-open="' + esc(r.id) + '">Xem phiếu, sửa nếu sai</button></div>' +
+    (c.key ? answersHTML(c, keyOf(c.key), S.cfg) : '');
 }
 
 // ---------- Kết quả ----------
@@ -960,9 +1017,9 @@ function centers(r) {
   if (im) return im;
   return { cx: O.B.map(b => b.x * SC), cy: O.B.map(b => b.y * SC), g: null };
 }
-function drawSheet() {
-  const r = cur; if (!r) return;
-  const cv = $('canvas'), ctx = cv.getContext('2d'), im = centers(r);
+function drawSheet(cv0, r0) {
+  const r = r0 || cur; if (!r) return;
+  const cv = cv0 || $('canvas'), ctx = cv.getContext('2d'), im = centers(r);
   cv.width = O.OUT_W; cv.height = O.OUT_H;
   if (im.g) {
     const id = ctx.createImageData(O.OUT_W, O.OUT_H);
@@ -998,14 +1055,19 @@ function drawSheet() {
   }
   want.forEach(b => b >= 0 && ring(b, GREEN, true, 3));
   for (const b in r.ov) { ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.arc(im.cx[b] + RAD + 2, im.cy[b] - RAD - 2, 6, 0, 7); ctx.fill(); }
+  if (cv0) return c;
   // tiêu đề & danh sách đáp án
   $('dtitle').textContent = 'SBD ' + c.sbd + (c.name ? ' · ' + c.name : '');
   $('dsub').textContent = 'Mã đề ' + c.made + (c.g ? ' · ' + fmt(c.g.total) + ' điểm (P.I ' + fmt(c.g.p1) + ', P.II ' + fmt(c.g.p2) + ', P.III ' + fmt(c.g.p3) + ')' : '') + (c.notes.length ? ' · ' + c.notes.join(' · ') : '');
+  const h = answersHTML(c, k, cfg);
+  $('dans').innerHTML = h;
+}
+function answersHTML(c, k, cfg) {
   let h = '';
-  if (cfg.n1) h += '<h4>Phần I</h4><div class="ans">' + Array.from({ length: cfg.n1 }, (_, q) => { const v = c.rd.p1[q] || '–', kv = k && k.p1[q]; const y = c.g && c.g.d1[q]; return '<span class="' + (k ? (y ? 'y' : 'n') : '') + '">' + (q + 1) + ': ' + esc(v === '*' ? 'nhiều ô' : v) + (k && !y && kv ? ' → ' + esc(kv) : '') + '</span>'; }).join('') + '</div>';
+  if (cfg.n1) h += '<h4>Phần I' + (c.g ? ' · đúng ' + c.g.d1.filter(Boolean).length + '/' + cfg.n1 : '') + '</h4><div class="ans">' + Array.from({ length: cfg.n1 }, (_, q) => { const v = c.rd.p1[q] || '–', kv = k && k.p1[q]; const y = c.g && c.g.d1[q]; return '<span class="' + (k ? (y ? 'y' : 'n') : '') + '">' + (q + 1) + ': ' + esc(v === '*' ? 'nhiều ô' : v) + (k && !y && kv ? ' → ' + esc(kv) : '') + '</span>'; }).join('') + '</div>';
   if (cfg.n2) h += '<h4>Phần II</h4><div class="ans">' + Array.from({ length: cfg.n2 }, (_, i) => { const v = c.rd.p2[i].map(x => x || '–').join(''), d = c.g ? c.g.d2[i].filter(Boolean).length : null; return '<span class="' + (k ? (d === 4 ? 'y' : 'n') : '') + '">Câu ' + (i + 1) + ': ' + esc(v) + (k ? ' · đúng ' + d + '/4' + (d < 4 && k.p2[i] ? ' → ' + esc(k.p2[i]) : '') : '') + '</span>'; }).join('') + '</div>';
   if (cfg.n3) h += '<h4>Phần III</h4><div class="ans">' + Array.from({ length: cfg.n3 }, (_, i) => { const v = c.rd.p3[i].v || '–', y = c.g && c.g.d3[i]; return '<span class="' + (k ? (y ? 'y' : 'n') : '') + '">Câu ' + (i + 1) + ': ' + esc(v === '*' ? 'nhiều ô' : v) + (k && !y && k.p3[i] ? ' → ' + esc(k.p3[i]) : '') + '</span>'; }).join('') + '</div>';
-  $('dans').innerHTML = h;
+  return '<div class="answ">' + h + '</div>';
 }
 function openDetail(id) {
   cur = S.results.find(r => r.id === id); if (!cur) return;
@@ -1128,6 +1190,95 @@ for (const i of ['bres', 'bres2']) $(i).addEventListener('click', () => $('fres'
 $('fres').addEventListener('change', e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 
+// ---------- Quét trực tiếp bằng camera ----------
+const LIVE = true;
+let lstream = null, lon = false, lpause = false, lprev = '', lrun = 0, lcount = 0, lcur = null;
+const sigOf = rd => [rd.sbd, rd.made, rd.p1.join(''), rd.p2.map(x => x.join('')).join(''), rd.p3.map(x => x.v).join('|')].join('#');
+const lgrab = document.createElement('canvas');
+function grabFrame() {
+  const v = $('lv'), W = v.videoWidth, H = v.videoHeight; if (!W || !H) return null;
+  const k = Math.min(1, 1600 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
+  lgrab.width = w; lgrab.height = h;
+  const x = lgrab.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+  return { w, h, g };
+}
+const lsay = t => { $('lstat').textContent = t; };
+async function liveOpen() {
+  if (!S.cur) return;
+  $('live').hidden = false; $('lres').hidden = true; lsay('Đang mở máy ảnh…');
+  lcount = 0; $('lcount').textContent = '';
+  try {
+    lstream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+  } catch (e) {
+    lsay('Không mở được máy ảnh. Hãy cho phép app dùng máy ảnh, hoặc dùng nút «Chụp phiếu».');
+    return;
+  }
+  const v = $('lv'); v.srcObject = lstream; try { await v.play(); } catch (e) { }
+  const tr = lstream.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+  $('ltorch').hidden = !caps.torch; $('ltorch').dataset.on = '';
+  lon = true; lpause = false; lprev = ''; lrun = 0;
+  lsay('Đưa cả tờ phiếu vào khung, thấy đủ các ô vuông đen');
+  liveLoop();
+}
+function liveClose() {
+  lon = false;
+  if (lstream) lstream.getTracks().forEach(t => t.stop());
+  lstream = null; $('lv').srcObject = null; $('live').hidden = true;
+  renderAll();
+}
+async function liveLoop() {
+  while (lon) {
+    if (lpause) { await new Promise(r => setTimeout(r, 200)); continue; }
+    const gray = grabFrame();
+    if (!gray) { await new Promise(r => setTimeout(r, 200)); continue; }
+    const out = await runEngine(gray);
+    if (!lon || lpause) continue;
+    if (!out.ok) {
+      lprev = ''; lrun = 0; $('lframe').classList.remove('seen');
+      lsay('Đưa cả tờ phiếu vào khung, thấy đủ các ô vuông đen');
+      await new Promise(r => setTimeout(r, 80)); continue;
+    }
+    const sc = Array.from(new Float32Array(out.score), v => Math.round(v * 100));
+    const T = Math.round(out.T * 100) / 100, rd = O.decode(new Float32Array(sc.map(v => v / 100)), T, {}), sig = sigOf(rd);
+    lrun++; $('lframe').classList.add('seen');
+    if (sig !== lprev && lrun < 4) { lprev = sig; lsay('Đã thấy phiếu, giữ yên máy…'); continue; }
+    liveAccept({ sc, T, out }, sig);
+  }
+}
+function liveAccept(d, sig) {
+  lpause = true; lprev = ''; lrun = 0;
+  if (navigator.vibrate) try { navigator.vibrate(90); } catch (e) { }
+  let r = S.results.find(x => sigOf(O.decode(scores(x), x.T, {})) === sig), again = !!r;
+  if (!r) {
+    r = { id: newId('r'), ex: S.cur, t: Date.now(), file: 'Quét trực tiếp', sc: d.sc, T: d.T, ov: {}, sbdE: '', madeE: '' };
+    IMG.set(r.id, { g: new Uint8Array(d.out.g), cx: new Float32Array(d.out.cx), cy: new Float32Array(d.out.cy) });
+    S.all.push(r); saveResult(r); lcount++;
+  }
+  lcur = r; lshow(r, again);
+  $('lres').hidden = false; $('lres').scrollTop = 0;
+  $('lcount').textContent = 'Đã chấm ' + lcount + ' phiếu';
+}
+function lshow(r, again) {
+  const c = drawSheet($('lcv'), r), k = c.key ? keyOf(c.key) : null;
+  $('lsum').innerHTML = (again ? '<p class="note" style="margin:0 0 6px;color:var(--warn);font-weight:600">Phiếu này đã chấm rồi, không lưu thêm.</p>' : '') +
+    '<div class="lscore"><div class="big">' + (c.g ? esc(fmt(c.g.total)) : '–') + '</div><div><b>SBD ' + esc(c.sbd) + '</b>' + (c.name ? '<br>' + esc(c.name) : '') + '<div class="note">Mã đề ' + esc(c.made) + (c.g ? ' · P.I ' + fmt(c.g.p1) + ' · P.II ' + fmt(c.g.p2) + ' · P.III ' + fmt(c.g.p3) : '') + '</div></div></div>' +
+    (c.notes.length ? '<p class="note" style="margin:8px 0 0;color:var(--warn);font-weight:600">' + esc(c.notes.join(' · ')) + '</p>' : '') +
+    (k ? answersHTML(c, k, S.cfg) : '<p class="note">Chưa có đáp án cho mã đề này nên chưa tính điểm.</p>');
+}
+$('blive').addEventListener('click', liveOpen);
+$('lclose').addEventListener('click', liveClose);
+$('lnext').addEventListener('click', () => { $('lres').hidden = true; $('lframe').classList.remove('seen'); lsay('Đưa phiếu tiếp theo vào khung'); lpause = false; });
+$('ldetail').addEventListener('click', () => { if (lcur) openDetail(lcur.id); });
+$('dlg').addEventListener('close', () => { if (!$('live').hidden && lcur && S.all.includes(lcur)) lshow(lcur, false); else if (!$('live').hidden && lcur) { $('lres').hidden = true; lpause = false; } });
+$('ltorch').addEventListener('click', async e => {
+  const tr = lstream && lstream.getVideoTracks()[0]; if (!tr) return;
+  const on = !e.target.dataset.on;
+  try { await tr.applyConstraints({ advanced: [{ torch: on }] }); e.target.dataset.on = on ? '1' : ''; e.target.textContent = on ? 'Tắt đèn' : 'Bật đèn'; } catch (err) { }
+});
+$('blive').hidden = !(LIVE && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
 // ---------- Thẻ ----------
 function setTab(t) {
   S.tab = t;
@@ -1145,7 +1296,7 @@ function openExam(id, tab) {
   route();
 }
 function exbar() { const e = E(); if (!e) return; $('exname').textContent = e.name || 'Bài chấm'; $('exgrp').textContent = e.group || 'Chưa ghi lớp'; }
-$('bback').addEventListener('click', () => { S.cur = null; route(); });
+$('bback').addEventListener('click', () => { if (lon) liveClose(); S.cur = null; route(); });
 
 // ---------- Danh sách chấm ----------
 function groups() { return [...new Set(S.exams.map(e => e.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true })); }
