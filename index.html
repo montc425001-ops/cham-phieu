@@ -235,6 +235,7 @@ td .tag{white-space:normal;display:inline-block}
       <button id="bres">Khôi phục</button>
     </div>
     <p class="note" id="kqmsg" role="status"></p>
+    <div class="row" id="savebox"></div>
   </div>
   <div class="card">
     <table class="stack" id="rtable"><thead><tr><th>SBD</th><th>Họ tên</th><th>Mã đề</th><th>P.I</th><th>P.II</th><th>P.III</th><th>Tổng</th><th>Ghi chú</th></tr></thead><tbody id="rbody"></tbody></table>
@@ -1013,12 +1014,28 @@ function tableAoa() {
 const fname = () => ((E() ? E().name + (E().group ? ' - ' + E().group : '') : '').trim() || 'Bang diem').replace(/[\\/:*?"<>|#&']/g, ' ').replace(/\s+/g, ' ').trim();
 function loadXLSX() {
   if (window.XLSX) return Promise.resolve(window.XLSX);
-  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'xlsx.full.min.js'; s.onload = () => res(window.XLSX); s.onerror = rej; document.head.appendChild(s); });
+  const one = u => new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = () => res(window.XLSX); s.onerror = rej; document.head.appendChild(s); });
+  return one('xlsx.full.min.js').catch(() => one('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'));
 }
 function saveBlob(name, blob) {
-  const u = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(u), 4000);
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const go = async () => {
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 120000);
+  };
+  go().catch(() => { });
+  // nút dự phòng: nếu điện thoại chặn tự lưu, bấm nút này để lưu/chia sẻ file
+  const box = $('savebox');
+  if (box) {
+    const bt = document.createElement('button'); bt.className = 'main'; bt.textContent = 'Lưu file: ' + name;
+    bt.addEventListener('click', () => go().catch(() => { }));
+    box.innerHTML = ''; box.appendChild(bt);
+  }
 }
 async function exportXlsx() {
   const msg = $('kqmsg');
@@ -1055,10 +1072,14 @@ async function restore(file) {
   } catch (e) { say('File không đúng định dạng sao lưu của app.'); }
 }
 // ---------- Xuất PDF các phiếu ----------
-const JSPDF_URL = 'jspdf.umd.min.js';
-function loadJsPDF() {
-  if (window.jspdf) return Promise.resolve(window.jspdf);
-  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = JSPDF_URL; s.onload = () => res(window.jspdf); s.onerror = rej; document.head.appendChild(s); });
+const JSPDF_URLS = ['jspdf.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
+async function loadJsPDF() {
+  for (const u of JSPDF_URLS) {
+    if (window.jspdf) break;
+    try { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); } catch (e) { }
+  }
+  if (!window.jspdf) throw new Error('Không tải được bộ tạo PDF');
+  return window.jspdf;
 }
 const PW = 1240, PH = 1754; // trang A4 ở 150 dpi
 function pageCanvas() { const c = document.createElement('canvas'); c.width = PW; c.height = PH; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); x.fillStyle = '#111'; x.textBaseline = 'top'; return [c, x]; }
@@ -1131,7 +1152,7 @@ async function exportPdf() {
     await savePdf(name, blob);
     msg.textContent = 'Đã xuất ' + list.filter(x => x.r).length + ' phiếu ra file PDF.' + (noImg ? ' ' + noImg + ' phiếu không còn ảnh gốc nên chỉ in sơ đồ ô.' : '');
   } catch (e) {
-    msg.textContent = e && e.code === 'declined' ? 'Đã hủy tải file.' : e && e.code === 'host_unavailable' ? 'Ứng dụng này không lưu được file. Hãy mở trên trình duyệt.' : 'Không tạo được file PDF' + (navigator.onLine === false ? ' (cần có mạng lần đầu để tải bộ tạo PDF).' : '.');
+    msg.textContent = e && e.code === 'declined' ? 'Đã hủy tải file.' : e && e.code === 'host_unavailable' ? 'Ứng dụng này không lưu được file. Hãy mở trên trình duyệt.' : 'Không tạo được file PDF' + (navigator.onLine === false ? ' (hãy bật mạng rồi thử lại).' : '') + ' Lỗi: ' + String(e && (e.message || e.code) || e);
   } finally { btn.disabled = false; }
 }
 async function savePdf(name, blob) { saveBlob(name, blob); }
