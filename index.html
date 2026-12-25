@@ -180,7 +180,7 @@ textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font
   </div>
   <div class="card">
     <div class="row" style="justify-content:space-between"><h3>Đáp án theo mã đề</h3><button id="addkey">+ Thêm mã đề</button></div>
-    <p class="note">Phần I gõ liền: <b>ABCDAB…</b> · Phần II mỗi câu 4 ý: <b>ĐSĐS ĐĐSS…</b> (gõ D thay Đ cũng được) · Phần III cách nhau bằng dấu chấm phẩy: <b>1,5; -2; 0,75</b></p>
+    <p class="note">Phần I gõ liền: <b>ABCDAB…</b> · Phần II mỗi câu 4 ý: <b>ĐSĐS ĐĐSS…</b> (gõ D thay Đ cũng được; gõ <b>*</b> cho ý được điểm dù tô gì hay bỏ trống, ví dụ <b>ĐSS*</b>) · Phần III cách nhau bằng dấu chấm phẩy: <b>1,5; -2; 0,75</b></p>
     <div id="keys"></div>
   </div>
   <div class="card">
@@ -214,6 +214,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}
 th{font-size:13px;color:var(--soft)}
 tbody tr{cursor:pointer}
+tbody tr.miss{cursor:default;color:var(--soft)}
 tbody tr:hover{background:light-dark(#eef8fb,#0f3a4c)}
 td.num{font-variant-numeric:tabular-nums}
 td.tot{font-weight:700;font-family:"Space Grotesk",sans-serif;font-size:17px}
@@ -227,6 +228,7 @@ td .tag{white-space:normal;display:inline-block}
   <div class="card">
     <div class="row">
       <button class="main" id="bxlsx">Tải file Excel</button>
+      <button class="main" id="bpdf">Xuất PDF các phiếu</button>
       <button id="bcopy">Sao chép bảng</button>
       <button id="bclear">Xóa tất cả kết quả</button>
       <button id="bbak">Sao lưu dữ liệu</button>
@@ -253,7 +255,7 @@ dialog::backdrop{background:#06222ecc}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;border:3px solid;vertical-align:-1px;margin-right:4px}
 .ans{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ans span{font-size:13px;padding:3px 8px;border-radius:8px;border:1.5px solid var(--line);font-variant-numeric:tabular-nums}
-.ans .y{border-color:var(--ok);color:var(--ok)}.ans .n{border-color:var(--hot);color:var(--hot)}
+.ans .y{border-color:var(--ok);color:var(--ok)}.ans .n{border-color:#e0262f;color:#e0262f}
 .answ h4{margin:14px 0 0;font-family:"Space Grotesk",sans-serif}
 </style>
 <dialog id="dlg" class="dlg">
@@ -270,7 +272,7 @@ dialog::backdrop{background:#06222ecc}
     </div>
     <p class="note" style="margin:10px 0 0">Chạm vào một ô tròn trên ảnh để bật/tắt ô đó nếu máy đọc sai.</p>
     <div class="cv" id="cv"><canvas id="canvas"></canvas></div>
-    <div class="legend"><span><i style="border-color:#0e8a4a"></i>Tô đúng</span><span><i style="border-color:#ff2e7e"></i>Tô sai</span><span><i style="border-color:#0e8a4a;border-style:dashed"></i>Đáp án đúng</span><span><i style="border-color:#1e6bd6"></i>SBD, mã đề</span><span><i style="border-color:#e08a00"></i>Tô nhiều ô / sửa tay</span></div>
+    <div class="legend"><span><i style="border-color:#0e8a4a;background:#14aa5080"></i>Câu đúng</span><span><i style="border-color:#e0262f;background:#e61e2880"></i>Câu sai</span><span><i style="border-color:#0e8a4a;border-style:dashed"></i>Đáp án đúng</span><span><i style="border-color:#1e6bd6"></i>SBD, mã đề</span><span><i style="border-color:#e08a00"></i>Tô nhiều ô / sửa tay</span></div>
     <div id="dans"></div>
   </div>
 </dialog>
@@ -700,7 +702,7 @@ function OMRFactory(root) {
   }
 
   // ---------- Chấm điểm ----------
-  const normP2 = s => (s || '').toUpperCase().replace(/[^ĐDSTF]/g, '').replace(/[DT]/g, 'Đ').replace(/F/g, 'S');
+  const normP2 = s => (s || '').toUpperCase().replace(/[^ĐDSTFX*]/g, '').replace(/[DT]/g, 'Đ').replace(/F/g, 'S').replace(/X/g, '*'); // * = ý luôn được điểm
   function sameNum(a, b) {
     a = (a || '').trim().replace(/\./g, ','); b = (b || '').trim().replace(/\./g, ',');
     if (!a || !b) return false;
@@ -714,7 +716,7 @@ function OMRFactory(root) {
     for (let q = 0; q < cfg.n1; q++) { const ok = !!k1[q] && rd.p1[q] === k1[q]; out.d1.push(ok); if (ok) out.p1 += cfg.s1; }
     for (let k = 0; k < cfg.n2; k++) {
       const kk = normP2((key.p2 || [])[k]); let c = 0; const row = [];
-      for (let j = 0; j < 4; j++) { const ok = !!kk[j] && rd.p2[k][j] === kk[j]; row.push(ok); if (ok) c++; }
+      for (let j = 0; j < 4; j++) { const ok = kk[j] === '*' || (!!kk[j] && rd.p2[k][j] === kk[j]); row.push(ok); if (ok) c++; }
       out.d2.push(row); if (c) out.p2 += cfg.s2[c - 1];
     }
     for (let k = 0; k < cfg.n3; k++) { const ok = sameNum(rd.p3[k].v, (key.p3 || [])[k]); out.d3.push(ok); if (ok) out.p3 += cfg.s3; }
@@ -782,7 +784,40 @@ function saveResult(r) {
   LS.set('omr.results', S.all.map(plain));
   if (dbReady && r) db.doc(base + '/lists/results/' + r.id).set(plain(r)).catch(() => { });
 }
+const IDB = {
+  open() {
+    if (this.p) return this.p;
+    return this.p = new Promise(res => { try { const q = indexedDB.open('omr-img', 1); q.onupgradeneeded = () => q.result.createObjectStore('img'); q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
+  },
+  async put(id, v) { const d = await this.open(); if (!d) return; try { d.transaction('img', 'readwrite').objectStore('img').put(v, id); } catch (e) { } },
+  async get(id) { const d = await this.open(); if (!d) return null; return new Promise(res => { try { const q = d.transaction('img').objectStore('img').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } }); },
+  async del(id) { const d = await this.open(); if (!d) return; try { d.transaction('img', 'readwrite').objectStore('img').delete(id); } catch (e) { } }
+};
+function grayCanvas(g, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d'), id = x.createImageData(w, h);
+  for (let i = 0; i < g.length; i++) { const v = g[i]; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  x.putImageData(id, 0, 0); return c;
+}
+function keepImg(id, im) {
+  IMG.set(id, im);
+  try { grayCanvas(im.g, O.OUT_W, O.OUT_H).toBlob(b => { if (b) IDB.put(id, { jpg: b, cx: Array.from(im.cx), cy: Array.from(im.cy) }); }, 'image/jpeg', 0.8); } catch (e) { }
+}
+async function ensureImg(r) {
+  if (IMG.has(r.id)) return true;
+  const v = await IDB.get(r.id); if (!v || !v.jpg) return false;
+  try {
+    const url = URL.createObjectURL(v.jpg);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const c = document.createElement('canvas'); c.width = O.OUT_W; c.height = O.OUT_H;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); URL.revokeObjectURL(url);
+    const d = x.getImageData(0, 0, O.OUT_W, O.OUT_H).data, g = new Uint8Array(O.OUT_W * O.OUT_H);
+    for (let i = 0; i < g.length; i++) g[i] = d[i * 4];
+    IMG.set(r.id, { g, cx: new Float32Array(v.cx), cy: new Float32Array(v.cy) }); return true;
+  } catch (e) { return false; }
+}
 function dropResult(id) {
+  IDB.del(id);
   S.all = S.all.filter(r => r.id !== id); IMG.delete(id);
   LS.set('omr.results', S.all.map(plain));
   if (dbReady) db.doc(base + '/lists/results/' + id).delete().catch(() => { });
@@ -850,6 +885,7 @@ function compute(r, roster) {
   for (let i = 0; i < sc.length; i++) if (!(i in (r.ov || {})) && sc[i] > r.T * 0.55 && sc[i] < r.T * 1.25) faint++;
   if (faint) notes.push(faint + ' ô tô mờ');
   const name = roster ? roster.get(String(+digits(sbd))) || '' : '';
+  if (roster && roster.size && !name && !/[_?]/.test(sbd)) notes.push('SBD không có trong danh sách');
   return { rd, sbd, made, key, g, notes, name };
 }
 
@@ -900,7 +936,7 @@ async function pump() {
       else {
         const sc = Array.from(new Float32Array(out.score), v => Math.round(v * 100));
         const r = { id: newId('r'), ex, t: Date.now(), file: item.name, sc, T: Math.round(out.T * 100) / 100, ov: {}, sbdE: '', madeE: '' };
-        IMG.set(r.id, { g: new Uint8Array(out.g), cx: new Float32Array(out.cx), cy: new Float32Array(out.cy) });
+        keepImg(r.id, { g: new Uint8Array(out.g), cx: new Float32Array(out.cx), cy: new Float32Array(out.cy) });
         S.all.push(r); saveResult(r);
         const c = r.ex === S.cur ? compute(r, rosterMap()) : { notes: [], sbd: '', made: '' };
         item.st = c.notes.length ? 'warn' : 'ok'; item.id = r.id;
@@ -934,17 +970,21 @@ function rowsData() {
   const list = S.results.map(r => ({ r, c: compute(r, ro) }));
   const cnt = new Map(); list.forEach(x => cnt.set(x.c.sbd, (cnt.get(x.c.sbd) || 0) + 1));
   list.forEach(x => { if (cnt.get(x.c.sbd) > 1) x.c.notes.unshift('Trùng SBD'); });
+  // học sinh có trong danh sách nhưng chưa có phiếu
+  const have = new Set(list.map(x => String(+digits(x.c.sbd))));
+  for (const [k, name] of ro) if (!have.has(k)) list.push({ r: null, c: { sbd: k, name, made: '', g: null, rd: null, notes: ['Chưa có phiếu'], missing: true } });
   return list.sort((a, b) => a.c.sbd.localeCompare(b.c.sbd));
 }
 function renderAll() {
   const list = rowsData();
-  $('nres').textContent = list.length ? '(' + list.length + ')' : '';
+  $('nres').textContent = S.results.length ? '(' + S.results.length + ')' : '';
   $('nokey').hidden = S.keys.length > 0;
   $('empty').hidden = list.length > 0;
-  $('rbody').innerHTML = list.map(({ r, c }) => '<tr data-open="' + esc(r.id) + '"><td class="num">' + esc(c.sbd) + '</td><td>' + esc(c.name) + '</td><td class="num">' + esc(c.made) + '</td><td class="num">' + (c.g ? fmt(c.g.p1) : '') + '</td><td class="num">' + (c.g ? fmt(c.g.p2) : '') + '</td><td class="num">' + (c.g ? fmt(c.g.p3) : '') + '</td><td class="tot">' + (c.g ? fmt(c.g.total) : '–') + '</td><td>' + (c.notes.length ? '<span class="tag warn">' + esc(c.notes.join(' · ')) + '</span>' : '<span class="tag ok">Ổn</span>') + '</td></tr>').join('');
+  $('rbody').innerHTML = list.map(({ r, c }) => c.missing ? '<tr class="miss"><td class="num">' + esc(c.sbd) + '</td><td>' + esc(c.name) + '</td><td></td><td></td><td></td><td></td><td class="tot">–</td><td><span class="tag bad">Chưa có phiếu</span></td></tr>' : '<tr data-open="' + esc(r.id) + '"><td class="num">' + esc(c.sbd) + '</td><td>' + esc(c.name) + '</td><td class="num">' + esc(c.made) + '</td><td class="num">' + (c.g ? fmt(c.g.p1) : '') + '</td><td class="num">' + (c.g ? fmt(c.g.p2) : '') + '</td><td class="num">' + (c.g ? fmt(c.g.p3) : '') + '</td><td class="tot">' + (c.g ? fmt(c.g.total) : '–') + '</td><td>' + (c.notes.length ? '<span class="tag warn">' + esc(c.notes.join(' · ')) + '</span>' : '<span class="tag ok">Ổn</span>') + '</td></tr>').join('');
   const g = list.filter(x => x.c.g).map(x => x.c.g.total);
   const avg = g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0;
-  const st = [['Số phiếu', list.length], ['Điểm trung bình', g.length ? fmt(avg) : '–'], ['Cao nhất', g.length ? fmt(Math.max(...g)) : '–'], ['Thấp nhất', g.length ? fmt(Math.min(...g)) : '–'], ['Từ 5 trở lên', g.length ? g.filter(v => v >= 5).length : '–'], ['Cần xem lại', list.filter(x => x.c.notes.length).length]];
+  const nMiss = list.filter(x => x.c.missing).length;
+  const st = [['Số phiếu', list.length - nMiss], ...(nMiss ? [['Chưa có phiếu', nMiss]] : []), ['Điểm trung bình', g.length ? fmt(avg) : '–'], ['Cao nhất', g.length ? fmt(Math.max(...g)) : '–'], ['Thấp nhất', g.length ? fmt(Math.min(...g)) : '–'], ['Từ 5 trở lên', g.length ? g.filter(v => v >= 5).length : '–'], ['Cần xem lại', list.filter(x => !x.c.missing && x.c.notes.length).length]];
   $('stats').innerHTML = st.map(([a, b]) => '<div><span>' + a + '</span><b>' + esc(b) + '</b></div>').join('');
   const h = new Array(11).fill(0); g.forEach(v => h[Math.min(10, Math.round(v))]++);
   const mx = Math.max(1, ...h);
@@ -961,7 +1001,8 @@ function tableAoa() {
   for (let k = 1; k <= c.n2; k++) for (const j of 'abcd') head.push('II.' + k + j);
   for (let k = 1; k <= c.n3; k++) head.push('III.' + k);
   const rows = list.map(({ c: x }, i) => {
-    const row = [i + 1, x.sbd, x.name, x.made, x.g ? x.g.p1 : '', x.g ? x.g.p2 : '', x.g ? x.g.p3 : '', x.g ? x.g.total : '', x.notes.join('; ')];
+    const row = [i + 1, /^\d+$/.test(x.sbd) ? +x.sbd : x.sbd, x.name, x.made, x.g ? x.g.p1 : '', x.g ? x.g.p2 : '', x.g ? x.g.p3 : '', x.g ? x.g.total : '', x.notes.join('; ')];
+    if (!x.rd) return row;
     for (let q = 0; q < c.n1; q++) row.push(x.rd.p1[q]);
     for (let k = 0; k < c.n2; k++) for (let j = 0; j < 4; j++) row.push(x.rd.p2[k][j]);
     for (let k = 0; k < c.n3; k++) row.push(x.rd.p3[k].v);
@@ -1013,6 +1054,87 @@ async function restore(file) {
     say('Đã khôi phục ' + S.exams.length + ' bài chấm, ' + (d.results || []).length + ' phiếu.');
   } catch (e) { say('File không đúng định dạng sao lưu của app.'); }
 }
+// ---------- Xuất PDF các phiếu ----------
+const JSPDF_URL = 'jspdf.umd.min.js';
+function loadJsPDF() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = JSPDF_URL; s.onload = () => res(window.jspdf); s.onerror = rej; document.head.appendChild(s); });
+}
+const PW = 1240, PH = 1754; // trang A4 ở 150 dpi
+function pageCanvas() { const c = document.createElement('canvas'); c.width = PW; c.height = PH; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); x.fillStyle = '#111'; x.textBaseline = 'top'; return [c, x]; }
+const fitText = (x, t, maxW) => { t = String(t ?? ''); if (x.measureText(t).width <= maxW) return t; while (t.length > 1 && x.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t + '…'; };
+function summaryPages(list) {
+  const e = E(), pages = [], per = 36, cols = [['STT', 60], ['SBD', 150], ['Họ và tên', 390], ['Mã đề', 100], ['P.I', 90], ['P.II', 90], ['P.III', 90], ['Tổng', 100]];
+  for (let p = 0; p * per < Math.max(1, list.length); p++) {
+    const [c, x] = pageCanvas(); let y = 70;
+    x.font = 'bold 40px Arial, sans-serif'; x.fillText(fitText(x, 'BẢNG ĐIỂM – ' + (e.name || 'Bài chấm'), PW - 160), 80, y); y += 56;
+    x.font = '26px Arial, sans-serif'; x.fillStyle = '#444';
+    x.fillText((e.group ? 'Lớp/khối: ' + e.group + ' · ' : '') + list.filter(x => x.r).length + ' phiếu' + (list.some(x => x.c.missing) ? ' · ' + list.filter(x => x.c.missing).length + ' học sinh chưa có phiếu' : '') + ' · xuất ngày ' + new Date().toLocaleDateString('vi-VN') + (pages.length ? ' · trang ' + (p + 1) : ''), 80, y); y += 60;
+    x.fillStyle = '#111'; x.font = 'bold 24px Arial, sans-serif';
+    let cx = 80; for (const [h, w] of cols) { x.fillText(h, cx, y); cx += w; } y += 38;
+    x.fillRect(80, y - 6, PW - 160, 2);
+    x.font = '24px Arial, sans-serif';
+    list.slice(p * per, p * per + per).forEach(({ c: r }, i) => {
+      const v = [p * per + i + 1, r.sbd, r.name, r.made, r.g ? fmt(r.g.p1) : '', r.g ? fmt(r.g.p2) : '', r.g ? fmt(r.g.p3) : '', r.g ? fmt(r.g.total) : '–'];
+      if (i % 2) { x.fillStyle = '#f1f6f8'; x.fillRect(80, y - 4, PW - 160, 38); }
+      x.fillStyle = r.notes.length ? '#b45f00' : '#111';
+      let cx = 80; v.forEach((t, k) => { x.font = (k === 7 ? 'bold ' : '') + '24px Arial, sans-serif'; x.fillText(fitText(x, t, cols[k][1] - 12), cx, y); cx += cols[k][1]; });
+      y += 40;
+    });
+    pages.push(c);
+  }
+  return pages;
+}
+function sheetPage(r, c0) {
+  const [c, x] = pageCanvas(), e = E();
+  const sheet = document.createElement('canvas');
+  drawSheet(sheet, r);
+  x.font = 'bold 36px Arial, sans-serif';
+  x.fillText(fitText(x, 'SBD ' + c0.sbd + (c0.name ? ' – ' + c0.name : ''), PW - 400), 60, 40);
+  x.font = '24px Arial, sans-serif'; x.fillStyle = '#444';
+  x.fillText(fitText(x, (e.name || '') + (e.group ? ' · ' + e.group : '') + ' · Mã đề ' + c0.made, PW - 400), 60, 88);
+  if (c0.g) {
+    const d1 = c0.g.d1.filter(Boolean).length, d3 = c0.g.d3.filter(Boolean).length, cfg = S.cfg;
+    x.fillText(fitText(x, 'P.I ' + fmt(c0.g.p1) + ' (đúng ' + d1 + '/' + cfg.n1 + ') · P.II ' + fmt(c0.g.p2) + ' · P.III ' + fmt(c0.g.p3) + (cfg.n3 ? ' (đúng ' + d3 + '/' + cfg.n3 + ')' : ''), PW - 400), 60, 122);
+    x.fillStyle = '#111'; x.font = 'bold 80px Arial, sans-serif'; x.textAlign = 'right'; x.fillText(fmt(c0.g.total), PW - 60, 30);
+    x.font = '22px Arial, sans-serif'; x.fillStyle = '#444'; x.fillText('điểm', PW - 60, 118); x.textAlign = 'left';
+  } else { x.fillStyle = '#b45f00'; x.fillText('Chưa có đáp án cho mã đề này', 60, 122); }
+  if (c0.notes.length) { x.fillStyle = '#b45f00'; x.font = '22px Arial, sans-serif'; x.fillText(fitText(x, 'Lưu ý: ' + c0.notes.join(' · '), PW - 120), 60, 156); }
+  // chú thích màu
+  const lg = [['rgba(20,170,80,.6)', '#0e8a4a', 'Câu đúng'], ['rgba(230,30,40,.6)', '#e0262f', 'Câu sai'], [null, '#0e8a4a', 'Đáp án đúng (khi tô sai/bỏ trống)']];
+  let lx = 60; x.font = '22px Arial, sans-serif';
+  for (const [f, s2, t] of lg) { x.beginPath(); x.arc(lx + 12, 206, 11, 0, 7); if (f) { x.fillStyle = f; x.fill(); } x.strokeStyle = s2; x.lineWidth = 3; if (!f) x.setLineDash([5, 4]); x.stroke(); x.setLineDash([]); x.fillStyle = '#111'; x.fillText(t, lx + 32, 194); lx += 48 + x.measureText(t).width + 20; }
+  const top = 236, h = PH - top - 30, w = h * O.OUT_W / O.OUT_H;
+  x.drawImage(sheet, (PW - w) / 2, top, w, h);
+  x.strokeStyle = '#999'; x.lineWidth = 1; x.strokeRect((PW - w) / 2, top, w, h);
+  return c;
+}
+async function exportPdf() {
+  const msg = $('kqmsg'), list = rowsData();
+  if (!list.some(x => x.r)) { msg.textContent = 'Chưa có phiếu nào để xuất.'; return; }
+  const btn = $('bpdf'); btn.disabled = true;
+  try {
+    msg.textContent = 'Đang chuẩn bị…';
+    const lib = await loadJsPDF();
+    const doc = new lib.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+    let first = true, noImg = 0;
+    const add = c => { if (!first) doc.addPage(); first = false; doc.addImage(c.toDataURL('image/jpeg', 0.82), 'JPEG', 0, 0, 595.28, 841.89); };
+    summaryPages(list).forEach(add);
+    const sheets = list.filter(x => x.r);
+    for (let i = 0; i < sheets.length; i++) {
+      msg.textContent = 'Đang tạo trang phiếu ' + (i + 1) + '/' + sheets.length + '…';
+      if (!(await ensureImg(sheets[i].r))) noImg++;
+      add(sheetPage(sheets[i].r, sheets[i].c));
+      await new Promise(r => setTimeout(r, 0));
+    }
+    const blob = doc.output('blob'), name = fname() + ' - phieu da cham.pdf';
+    await savePdf(name, blob);
+    msg.textContent = 'Đã xuất ' + list.filter(x => x.r).length + ' phiếu ra file PDF.' + (noImg ? ' ' + noImg + ' phiếu không còn ảnh gốc nên chỉ in sơ đồ ô.' : '');
+  } catch (e) {
+    msg.textContent = e && e.code === 'declined' ? 'Đã hủy tải file.' : e && e.code === 'host_unavailable' ? 'Ứng dụng này không lưu được file. Hãy mở trên trình duyệt.' : 'Không tạo được file PDF' + (navigator.onLine === false ? ' (cần có mạng lần đầu để tải bộ tạo PDF).' : '.');
+  } finally { btn.disabled = false; }
+}
+async function savePdf(name, blob) { saveBlob(name, blob); }
 async function copyTable() {
   const tsv = tableAoa().map(r => r.map(v => typeof v === 'number' ? String(v).replace('.', ',') : String(v ?? '').replace(/\t|\n/g, ' ')).join('\t')).join('\n');
   try { await navigator.clipboard.writeText(tsv); $('kqmsg').textContent = 'Đã sao chép. Mở Excel và dán (Ctrl+V).'; }
@@ -1039,11 +1161,11 @@ function drawSheet(cv0, r0) {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.strokeStyle = '#999'; ctx.lineWidth = 1.5;
     for (let i = 0; i < O.B.length; i++) { ctx.beginPath(); ctx.arc(im.cx[i], im.cy[i], RAD, 0, 7); ctx.stroke(); }
-    ctx.fillStyle = '#555'; ctx.font = '22px Inter,sans-serif'; ctx.fillText('Ảnh gốc không còn trong phiên này; đây là sơ đồ các ô đã đọc.', 40, 60);
+    ctx.fillStyle = '#555'; ctx.font = '22px Inter,sans-serif'; ctx.fillText('Không còn ảnh gốc của phiếu này trên máy; đây là sơ đồ các ô đã đọc.', 40, 60);
   }
   const c = compute(r, rosterMap()), k = c.key ? keyOf(c.key) : null, cfg = S.cfg;
-  const ring = (b, col, dash, w) => { ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = w || 4; if (dash) ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(im.cx[b], im.cy[b], RAD + 4, 0, 7); ctx.stroke(); ctx.restore(); };
-  const GREEN = '#0e8a4a', PINK = '#ff2e7e', BLUE = '#1e6bd6', ORANGE = '#e08a00';
+  const ring = (b, col, dash, w, fill) => { ctx.save(); if (fill) { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(im.cx[b], im.cy[b], RAD + 3, 0, 7); ctx.fill(); } ctx.strokeStyle = col; ctx.lineWidth = w || 4; if (dash) ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(im.cx[b], im.cy[b], RAD + 4, 0, 7); ctx.stroke(); ctx.restore(); };
+  const GREEN = '#0e8a4a', PINK = '#e0262f', BLUE = '#1e6bd6', ORANGE = '#e08a00';
   const filled = c.rd.filled;
   const inUse = b => { const m = /^p(\d)b(\d)$/.exec(O.B[b].blk); if (!m) return true; const key = Object.keys(O.G).find(k => O.G[k].some(o => o.b === b)), n = key.split('_');
     return n[0] === 'p1' ? +n[1] < cfg.n1 : n[0] === 'p2' ? +n[1] < cfg.n2 : +n[1] < cfg.n3; };
@@ -1051,7 +1173,7 @@ function drawSheet(cv0, r0) {
   const optB = (key, lab) => { const o = O.G[key].find(o => o.label === lab); return o ? o.b : -1; };
   if (k) {
     for (let q = 0; q < cfg.n1; q++) { const key = 'p1_' + q, kv = k.p1[q]; for (const o of O.G[key]) if (filled.has(o.b)) (o.label === kv ? okSet : badSet).add(o.b); if (kv && c.rd.p1[q] !== kv) want.add(optB(key, kv)); }
-    for (let i = 0; i < cfg.n2; i++) for (let j = 0; j < 4; j++) { const key = 'p2_' + i + '_' + j, kv = (k.p2[i] || '')[j]; for (const o of O.G[key]) if (filled.has(o.b)) (o.label === kv ? okSet : badSet).add(o.b); if (kv && c.rd.p2[i][j] !== kv) want.add(optB(key, kv)); }
+    for (let i = 0; i < cfg.n2; i++) for (let j = 0; j < 4; j++) { const key = 'p2_' + i + '_' + j, kv = (k.p2[i] || '')[j]; for (const o of O.G[key]) if (filled.has(o.b)) (o.label === kv || kv === '*' ? okSet : badSet).add(o.b); if (kv && kv !== '*' && c.rd.p2[i][j] !== kv) want.add(optB(key, kv)); }
     for (let i = 0; i < cfg.n3; i++) {
       const good = O.sameNum(c.rd.p3[i].v, k.p3[i]);
       for (let col = 0; col < 4; col++) for (const o of O.G['p3_' + i + '_' + col]) if (filled.has(o.b)) (good ? okSet : badSet).add(o.b);
@@ -1061,7 +1183,7 @@ function drawSheet(cv0, r0) {
   for (const b of filled) {
     const blk = O.B[b].blk;
     if (blk === 'sbd' || blk === 'made') ring(b, BLUE);
-    else if (okSet.has(b)) ring(b, GREEN); else if (badSet.has(b)) ring(b, PINK); else ring(b, inUse(b) ? ORANGE : '#8a9aa1', false, 3);
+    else if (okSet.has(b)) ring(b, GREEN, false, 4, 'rgba(20,170,80,.5)'); else if (badSet.has(b)) ring(b, PINK, false, 4, 'rgba(230,30,40,.5)'); else ring(b, inUse(b) ? ORANGE : '#8a9aa1', false, 3);
   }
   want.forEach(b => b >= 0 && ring(b, GREEN, true, 3));
   for (const b in r.ov) { ctx.fillStyle = ORANGE; ctx.beginPath(); ctx.arc(im.cx[b] + RAD + 2, im.cy[b] - RAD - 2, 6, 0, 7); ctx.fill(); }
@@ -1086,6 +1208,7 @@ function openDetail(id) {
   $('dsbd').placeholder = rd.sbd; $('dmade').placeholder = rd.made;
   drawSheet();
   const d = $('dlg'); if (!d.open) d.showModal();
+  if (!IMG.has(cur.id)) { const r = cur; ensureImg(r).then(ok => { if (ok && cur === r) drawSheet(); }); }
 }
 $('canvas').addEventListener('click', e => {
   if (!cur) return;
@@ -1199,6 +1322,7 @@ for (const i of ['bbak', 'bbak2']) $(i).addEventListener('click', backup);
 for (const i of ['bres', 'bres2']) $(i).addEventListener('click', () => $('fres').click());
 $('fres').addEventListener('change', e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
+$('bpdf').addEventListener('click', exportPdf);
 
 // ---------- Quét trực tiếp bằng camera ----------
 const LIVE = true;
@@ -1269,7 +1393,7 @@ function liveAccept(d, sig) {
   let r = S.results.find(x => sigOf(O.decode(scores(x), x.T, {})) === sig), again = !!r;
   if (!r) {
     r = { id: newId('r'), ex: S.cur, t: Date.now(), file: 'Quét trực tiếp', sc: d.sc, T: d.T, ov: {}, sbdE: '', madeE: '' };
-    IMG.set(r.id, { g: new Uint8Array(d.out.g), cx: new Float32Array(d.out.cx), cy: new Float32Array(d.out.cy) });
+    keepImg(r.id, { g: new Uint8Array(d.out.g), cx: new Float32Array(d.out.cx), cy: new Float32Array(d.out.cy) });
     S.all.push(r); saveResult(r); lcount++;
   }
   lcur = r;
@@ -1332,7 +1456,7 @@ function examStats(e) {
   const prev = S.cur; S.cur = e.id;
   const ro = rosterMap(), list = S.results.map(r => compute(r, ro)), g = list.filter(c => c.g).map(c => c.g.total);
   S.cur = prev;
-  return { n: list.length, avg: g.length ? g.reduce((a, b) => a + b, 0) / g.length : null, warn: list.filter(c => c.notes.length).length };
+  return { n: list.length, hs: ro.size, avg: g.length ? g.reduce((a, b) => a + b, 0) / g.length : null, warn: list.filter(c => c.notes.length).length };
 }
 function renderList() {
   const gs = groups();
@@ -1346,7 +1470,7 @@ function renderList() {
   $('exlist').innerHTML = ex.map(e => {
     const st = examStats(e), g = e.group || 'Chưa ghi lớp';
     const head = !S.filter && g !== lastG ? '<h3 class="ghead">' + esc(g) + '</h3>' : ''; lastG = g;
-    return head + '<div class="ex"><button class="exopen" data-ex-open="' + esc(e.id) + '"><span class="exm"><b>' + esc(e.name || 'Bài chấm') + '</b><span class="note">' + esc(g) + ' · ' + st.n + ' phiếu · ' + e.keys.filter(k => k.made).length + ' mã đề · tạo ' + new Date(e.created).toLocaleDateString('vi-VN') + (st.warn ? ' · ' + st.warn + ' phiếu cần xem' : '') + '</span></span><span class="exs">' + (st.avg == null ? '–' : esc(fmt(st.avg))) + '<small>ĐTB</small></span></button>' +
+    return head + '<div class="ex"><button class="exopen" data-ex-open="' + esc(e.id) + '"><span class="exm"><b>' + esc(e.name || 'Bài chấm') + '</b><span class="note">' + esc(g) + ' · ' + (st.hs ? st.hs + ' HS · ' : '') + st.n + ' phiếu · ' + e.keys.filter(k => k.made).length + ' mã đề · tạo ' + new Date(e.created).toLocaleDateString('vi-VN') + (st.warn ? ' · ' + st.warn + ' phiếu cần xem' : '') + '</span></span><span class="exs">' + (st.avg == null ? '–' : esc(fmt(st.avg))) + '<small>ĐTB</small></span></button>' +
       '<div class="row exact"><button data-ex-dup="' + esc(e.id) + '">Nhân bản sang lớp khác</button><button data-ex-del="' + esc(e.id) + '">Xóa</button></div></div>';
   }).join('');
 }
