@@ -194,7 +194,7 @@ textarea{min-height:120px;font-family:ui-monospace,Menlo,Consolas,monospace;font
   <div class="card">
     <details>
       <summary>Danh sách học sinh (để hiện họ tên)</summary>
-      <p class="note">Mỗi dòng: <b>số báo danh</b> rồi <b>họ tên</b>, cách nhau bằng tab hoặc dấu |. Dán thẳng 2 cột từ Excel.</p>
+      <p class="note">Mỗi dòng: <b>số báo danh</b>, <b>họ tên</b> và (nếu có) <b>ngày sinh</b>, cách nhau bằng tab hoặc dấu |. Dán thẳng các cột từ Excel. Có ngày sinh thì điền điểm vào file mẫu chính xác hơn.</p>
       <textarea id="roster" placeholder="00000101	Nguyễn Văn An"></textarea>
     </details>
   </div>
@@ -236,6 +236,13 @@ td .tag{white-space:normal;display:inline-block}
     </div>
     <p class="note" id="kqmsg" role="status"></p>
     <div class="row" id="savebox"></div>
+  </div>
+  <div class="card">
+    <h3>Điền điểm vào file Excel mẫu</h3>
+    <p class="note">Chọn file bảng điểm mẫu của lớp (có cột «Họ và tên», «Ngày sinh»). App tìm từng học sinh theo họ tên và ngày sinh, điền tổng điểm bài chấm này vào cột cô chọn và giữ nguyên định dạng của file.</p>
+    <div class="row"><button class="main" id="btpl">Chọn file mẫu (.xlsx)</button></div>
+    <input type="file" id="ftpl" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <div id="tplbox"></div>
   </div>
   <div class="card">
     <table class="stack" id="rtable"><thead><tr><th>SBD</th><th>Họ tên</th><th>Mã đề</th><th>P.I</th><th>P.II</th><th>P.III</th><th>Tổng</th><th>Ghi chú</th></tr></thead><tbody id="rbody"></tbody></table>
@@ -857,14 +864,16 @@ function findKey(made) {
   if (S.keys.length === 1 && !m) return S.keys[0];
   return null;
 }
-function rosterMap() {
+const isDate = t => /^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4}$/.test(t);
+function rosterInfo() { // SBD -> {name, dob}; dòng: SBD | họ tên | ngày sinh (không bắt buộc)
   const m = new Map();
   for (const line of S.roster.split(/\r?\n/)) {
     const p = line.split(/\t|\|/).map(x => x.trim()).filter(Boolean);
-    if (p.length >= 2) { const d = digits(p[0]); if (d) m.set(String(+d), p.slice(1).join(' ')); }
+    if (p.length >= 2) { const d = digits(p[0]); if (d) { const dob = p.slice(2).find(isDate) || ''; m.set(String(+d), { name: p.slice(1).filter(x => !isDate(x)).join(' '), dob }); } }
   }
   return m;
 }
+function rosterMap() { const m = new Map(); for (const [k, v] of rosterInfo()) m.set(k, v.name); return m; }
 
 // ---------- Tính toán một phiếu ----------
 function scores(r) { const f = new Float32Array(r.sc.length); for (let i = 0; i < f.length; i++) f[i] = r.sc[i] / 100; return f; }
@@ -1071,6 +1080,122 @@ async function restore(file) {
     say('Đã khôi phục ' + S.exams.length + ' bài chấm, ' + (d.results || []).length + ' phiếu.');
   } catch (e) { say('File không đúng định dạng sao lưu của app.'); }
 }
+// ---------- Điền điểm vào file Excel mẫu (giữ nguyên định dạng) ----------
+const JSZIP_URLS = ['jszip.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'];
+async function loadJSZip() {
+  for (const u of JSZIP_URLS) {
+    if (window.JSZip) break;
+    try { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); } catch (e) { }
+  }
+  if (!window.JSZip) throw new Error('Không tải được bộ đọc Excel');
+  return window.JSZip;
+}
+const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const tags = (el, n) => el.getElementsByTagNameNS('*', n);
+const mk = (doc, n) => { const p = doc.documentElement.prefix; return doc.createElementNS(doc.documentElement.namespaceURI || NS, p ? p + ':' + n : n); };
+const normName = t => String(t || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+const normDob = t => { const m = String(t || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m ? m[1].padStart(2, '0') + '/' + m[2].padStart(2, '0') + '/' + m[3] : ''; };
+const colOf = ref => ref.replace(/\d+/g, ''), rowOf = ref => +ref.replace(/\D+/g, '');
+const colNum = c => [...c].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+let TPL = null;
+async function openTemplate(file) {
+  const box = $('tplbox'); box.innerHTML = '<p class="note">Đang đọc file…</p>';
+  try {
+    const Z = await loadJSZip(), zip = await Z.loadAsync(await file.arrayBuffer());
+    const P = t => new DOMParser().parseFromString(t.replace(/^\ufeff/, ''), 'application/xml');
+    const wb = P(await zip.file('xl/workbook.xml').async('string'));
+    const sh = tags(wb, 'sheet')[0], rid = sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    const rels = P(await zip.file('xl/_rels/workbook.xml.rels').async('string'));
+    let target = [...tags(rels, 'Relationship')].find(r => r.getAttribute('Id') === rid).getAttribute('Target');
+    target = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+    const sx = P(await zip.file(target).async('string'));
+    const ssf = zip.file('xl/sharedStrings.xml');
+    const ss = ssf ? [...tags(P(await ssf.async('string')), 'si')].map(si => [...tags(si, 't')].map(t => t.textContent).join('')) : [];
+    const val = c => { const t = c.getAttribute('t'), v = tags(c, 'v')[0]; if (t === 's') return ss[+(v && v.textContent)] || ''; if (t === 'inlineStr') return [...tags(c, 't')].map(x => x.textContent).join(''); return v ? v.textContent : ''; };
+    const rows = [...tags(sx, 'row')];
+    let hRow = 0, nameCol = '', dobCol = '', heads = [];
+    for (const r of rows.slice(0, 30)) {
+      for (const c of tags(r, 'c')) {
+        const t = normName(val(c));
+        if (t === 'họ và tên' || t === 'họ tên') { hRow = +r.getAttribute('r'); nameCol = colOf(c.getAttribute('r')); }
+      }
+      if (hRow) { for (const c of tags(r, 'c')) { const t = val(c).trim(); if (t) { heads.push({ col: colOf(c.getAttribute('r')), label: t }); if (/ngày sinh/i.test(t)) dobCol = colOf(c.getAttribute('r')); } } break; }
+    }
+    if (!hRow) throw new Error('Không thấy cột «Họ và tên» trong file');
+    const students = [];
+    for (const r of rows) {
+      const rn = +r.getAttribute('r'); if (rn <= hRow) continue;
+      let name = '', dob = '';
+      for (const c of tags(r, 'c')) {
+        const cl = colOf(c.getAttribute('r'));
+        if (cl === nameCol) name = val(c).trim();
+        if (cl === dobCol) { let v = val(c).trim(); if (/^\d+(\.\d+)?$/.test(v) && +v > 10000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(+v) * 864e5); v = d.getUTCDate() + '/' + (d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); } dob = v; }
+      }
+      if (name && !/^\d+$/.test(name)) students.push({ row: rn, name, dob: normDob(dob) });
+    }
+    TPL = { file, zip, target, sx, heads, students, hRow };
+    renderTpl();
+  } catch (e) { TPL = null; box.innerHTML = '<p class="note" style="color:var(--warn);font-weight:600">' + esc('Không đọc được file mẫu: ' + (e.message || e)) + '</p>'; }
+}
+function tplMatch() {
+  const info = rosterInfo(), rows = rowsData().filter(x => x.r && x.c.g);
+  const bySbd = new Map(rows.map(x => [String(+digits(x.c.sbd)), x]));
+  const out = [], usedSbd = new Set();
+  for (const st of TPL.students) {
+    const n = normName(st.name);
+    let cand = [...info].filter(([k, v]) => normName(v.name) === n);
+    if (cand.length > 1 && st.dob) cand = cand.filter(([k, v]) => !v.dob || normDob(v.dob) === st.dob);
+    if (cand.length === 1 && st.dob && cand[0][1].dob && normDob(cand[0][1].dob) !== st.dob) cand = [];
+    const k = cand.length === 1 ? cand[0][0] : null;
+    const hit = k && bySbd.get(k);
+    if (hit) usedSbd.add(k);
+    out.push({ st, sbd: k, hit, amb: cand.length > 1 });
+  }
+  const extra = rows.filter(x => !usedSbd.has(String(+digits(x.c.sbd))));
+  return { out, extra };
+}
+function renderTpl() {
+  if (!TPL) return;
+  const { out, extra } = tplMatch(), opts = TPL.heads.filter(h => !/stt|họ và tên|họ tên|ngày sinh|giới tính|mã định danh/i.test(h.label));
+  const def = (opts.find(h => /ck|cuối/i.test(h.label)) || opts[0] || {}).col;
+  const nOk = out.filter(x => x.hit).length, noSheet = out.filter(x => !x.hit);
+  $('tplbox').innerHTML = '<p style="margin:12px 0 4px"><b>' + esc(TPL.file.name) + '</b> · ' + TPL.students.length + ' học sinh trong file</p>' +
+    '<div class="grid"><label>Điền vào cột<select id="tplcol">' + opts.map(h => '<option value="' + esc(h.col) + '"' + (h.col === def ? ' selected' : '') + '>' + esc(h.label + ' (cột ' + h.col + ')') + '</option>').join('') + '</select></label>' +
+    '<label style="display:flex;gap:10px;align-items:center;margin-top:22px"><input type="checkbox" id="tplround" checked style="width:22px;height:22px;margin:0">Làm tròn 1 chữ số thập phân</label></div>' +
+    '<p class="note"><b style="color:var(--ok)">' + nOk + ' học sinh có điểm</b> sẽ được điền.' +
+    (noSheet.length ? ' <b style="color:var(--warn)">' + noSheet.length + ' em để trống</b> (chưa có phiếu' + (noSheet.some(x => !x.sbd) ? ' hoặc không tìm thấy trong danh sách chấm' : '') + '): ' + esc(noSheet.map(x => x.st.name).join(', ')) + '.' : '') +
+    (extra.length ? ' <b style="color:var(--warn)">' + extra.length + ' phiếu không có trong file này</b>: ' + esc(extra.map(x => (x.c.name || 'SBD ' + x.c.sbd)).join(', ')) + '.' : '') + '</p>' +
+    '<div class="row"><button class="main" id="tplgo"' + (nOk ? '' : ' disabled') + '>Điền điểm và tải file</button></div>';
+  $('tplgo').addEventListener('click', fillTemplate);
+}
+async function fillTemplate() {
+  const col = $('tplcol').value, round = $('tplround').checked, { out } = tplMatch(), sx = TPL.sx;
+  const rowEl = new Map([...tags(sx, 'row')].map(r => [+r.getAttribute('r'), r]));
+  let n = 0;
+  for (const x of out) {
+    if (!x.hit) continue;
+    let v = x.hit.c.g.total; if (round) v = Math.round(v * 10 + 1e-9) / 10;
+    const r = rowEl.get(x.st.row); if (!r) continue;
+    const ref = col + x.st.row;
+    let c = [...tags(r, 'c')].find(c => c.getAttribute('r') === ref);
+    if (!c) {
+      c = mk(sx, 'c'); c.setAttribute('r', ref);
+      const cells = [...tags(r, 'c')], after = cells.find(z => colNum(colOf(z.getAttribute('r'))) > colNum(col));
+      const near = cells.filter(z => colNum(colOf(z.getAttribute('r'))) < colNum(col)).pop();
+      if (near && near.getAttribute('s')) c.setAttribute('s', near.getAttribute('s'));
+      r.insertBefore(c, after || null);
+    }
+    c.removeAttribute('t'); while (c.firstChild) c.removeChild(c.firstChild);
+    const ve = mk(sx, 'v'); ve.textContent = String(v); c.appendChild(ve); n++;
+  }
+  TPL.zip.file(TPL.target, new XMLSerializer().serializeToString(sx));
+  if (TPL.zip.file('xl/calcChain.xml')) { /* giữ nguyên công thức có sẵn */ }
+  const blob = await TPL.zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const name = TPL.file.name.replace(/\.xlsx$/i, '') + ' - da dien diem.xlsx';
+  try { await savePdf(name, blob); $('kqmsg').textContent = 'Đã điền ' + n + ' điểm vào ' + name; }
+  catch (e) { $('kqmsg').textContent = e && e.code === 'declined' ? 'Đã hủy tải file.' : 'Không lưu được file: ' + String(e && (e.message || e.code) || e); }
+}
+
 // ---------- Xuất PDF các phiếu ----------
 const JSPDF_URLS = ['jspdf.umd.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'];
 async function loadJsPDF() {
@@ -1344,6 +1469,8 @@ for (const i of ['bres', 'bres2']) $(i).addEventListener('click', () => $('fres'
 $('fres').addEventListener('change', e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 $('bpdf').addEventListener('click', exportPdf);
+$('btpl').addEventListener('click', () => $('ftpl').click());
+$('ftpl').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openTemplate(f); });
 
 // ---------- Quét trực tiếp bằng camera ----------
 const LIVE = true;
